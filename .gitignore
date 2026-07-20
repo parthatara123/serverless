@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.serverless/
+.env
+.env.*
+!.env.example
+coverage/
+*.log
+.DS_Store
+INTERVIEW_PREP.md
+iam-deploy-policy.json
+

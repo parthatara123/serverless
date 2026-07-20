@@ -1,0 +1,262 @@
+{
+  "info": {
+    "name": "Patient Management API",
+    "_postman_id": "b6a1a4a0-0000-4000-8000-000000000001",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "patientId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": { "method": "GET", "url": "{{baseUrl}}/health" },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"status\": \"ok\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Create Patient",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/patients",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"John Doe\",\n  \"address\": \"123 Main St, Springfield\",\n  \"conditions\": [\"Diabetes\", \"Hypertension\"],\n  \"allergies\": [\"Penicillin\"]\n}"
+        }
+      },
+      "response": [
+        {
+          "name": "201 Created",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"John Doe\",\n  \"address\": \"123 Main St, Springfield\",\n  \"conditions\": [\"Diabetes\", \"Hypertension\"],\n  \"allergies\": [\"Penicillin\"]\n}"
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": {\n    \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n    \"name\": \"John Doe\",\n    \"address\": \"123 Main St, Springfield\",\n    \"conditions\": [\"Diabetes\", \"Hypertension\"],\n    \"allergies\": [\"Penicillin\"],\n    \"createdAt\": \"2026-07-18T10:00:00.000Z\",\n    \"updatedAt\": \"2026-07-18T10:00:00.000Z\"\n  }\n}"
+        },
+        {
+          "name": "401 Unauthorized (missing/invalid token)",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients"
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": false,\n  \"error\": {\n    \"message\": \"Missing bearer token\"\n  }\n}"
+        },
+        {
+          "name": "400 Validation Error",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"123 Main St\"\n}"
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": false,\n  \"error\": {\n    \"message\": \"Validation failed\",\n    \"details\": {\n      \"formErrors\": [],\n      \"fieldErrors\": {\n        \"name\": [\"name is required\"]\n      }\n    }\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get Patient By Id",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/patients/{{patientId}}"
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{patientId}}"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": {\n    \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n    \"name\": \"John Doe\",\n    \"address\": \"123 Main St, Springfield\",\n    \"conditions\": [\"Diabetes\", \"Hypertension\"],\n    \"allergies\": [\"Penicillin\"],\n    \"createdAt\": \"2026-07-18T10:00:00.000Z\",\n    \"updatedAt\": \"2026-07-18T10:00:00.000Z\"\n  }\n}"
+        },
+        {
+          "name": "404 Not Found",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/does-not-exist"
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": false,\n  \"error\": {\n    \"message\": \"Patient does-not-exist not found\"\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "Update Patient",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/patients/{{patientId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"conditions\": [\"Diabetes\"]\n}"
+        }
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{patientId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conditions\": [\"Diabetes\"]\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": {\n    \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n    \"name\": \"John Doe\",\n    \"address\": \"123 Main St, Springfield\",\n    \"conditions\": [\"Diabetes\"],\n    \"allergies\": [\"Penicillin\"],\n    \"createdAt\": \"2026-07-18T10:00:00.000Z\",\n    \"updatedAt\": \"2026-07-18T10:05:00.000Z\"\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "Delete Patient",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/patients/{{patientId}}"
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{patientId}}"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": {\n    \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n    \"deleted\": true\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "Find Patients By Address",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/patients/query/address?address=123 Main St, Springfield",
+          "host": ["{{baseUrl}}"],
+          "path": ["patients", "query", "address"],
+          "query": [{ "key": "address", "value": "123 Main St, Springfield" }]
+        }
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/query/address?address=123 Main St, Springfield"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n      \"name\": \"John Doe\",\n      \"address\": \"123 Main St, Springfield\",\n      \"conditions\": [\"Diabetes\"],\n      \"allergies\": [\"Penicillin\"],\n      \"createdAt\": \"2026-07-18T10:00:00.000Z\",\n      \"updatedAt\": \"2026-07-18T10:05:00.000Z\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Find Patients By Condition (DynamoDB exact match)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/patients/query/condition?condition=Diabetes",
+          "host": ["{{baseUrl}}"],
+          "path": ["patients", "query", "condition"],
+          "query": [{ "key": "condition", "value": "Diabetes" }]
+        }
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/query/condition?condition=Diabetes"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n      \"name\": \"John Doe\",\n      \"address\": \"123 Main St, Springfield\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Search Patients By Condition (OpenSearch)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/patients/search?condition=diabet",
+          "host": ["{{baseUrl}}"],
+          "path": ["patients", "search"],
+          "query": [{ "key": "condition", "value": "diabet" }]
+        }
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/search?condition=diabet"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"patientId\": \"11111111-1111-1111-1111-111111111111\",\n      \"name\": \"John Doe\",\n      \"address\": \"123 Main St, Springfield\",\n      \"conditions\": [\"Diabetes\"],\n      \"allergies\": [\"Penicillin\"]\n    }\n  ]\n}"
+        }
+      ]
+    }
+  ]
+}

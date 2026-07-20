@@ -1,0 +1,186 @@
+service: patient-management-api
+
+frameworkVersion: "3"
+
+plugins:
+  - serverless-plugin-typescript
+
+provider:
+  # AWS provider configuration for the Serverless deployment.
+  name: aws
+  runtime: nodejs20.x
+  region: ${opt:region, 'ap-south-1'}
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 15
+  logRetentionInDays: 14
+  httpApi:
+    cors: true
+  # Environment variables passed to the Lambda runtime.
+  environment:
+    STAGE: ${self:provider.stage}
+    PATIENTS_TABLE: ${self:service}-${self:provider.stage}-patients
+    OPENSEARCH_ENDPOINT: ${env:OPENSEARCH_ENDPOINT, ''}
+    OPENSEARCH_INDEX: patients
+    COGNITO_USER_POOL_ID: !Ref CognitoUserPool
+    COGNITO_CLIENT_ID: !Ref CognitoUserPoolClient
+    COGNITO_REGION: ${self:provider.region}
+  # IAM permissions granted to the Lambda so it can read/write DynamoDB and access OpenSearch.
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:BatchWriteItem
+            - dynamodb:TransactWriteItems
+          Resource:
+            - !GetAtt PatientsTable.Arn
+            - !Sub "${PatientsTable.Arn}/index/*"
+        - Effect: Allow
+          Action:
+            - dynamodb:GetRecords
+            - dynamodb:GetShardIterator
+            - dynamodb:DescribeStream
+            - dynamodb:ListStreams
+          Resource: !GetAtt PatientsTable.StreamArn
+        - Effect: Allow
+          Action:
+            - aoss:APIAccessAll
+          Resource: !GetAtt PatientSearchCollection.Arn
+
+functions:
+  # Main API Lambda that serves the Express app through API Gateway.
+  api:
+    handler: src/lambda.handler
+    description: Main Express API (patients CRUD + query endpoints), fronted by API Gateway HTTP API
+    events:
+      - httpApi: "*"
+
+  # Background Lambda that syncs DynamoDB changes into the OpenSearch index.
+  streamSync:
+    handler: src/handlers/streamSync.handler
+    description: Consumes DynamoDB Streams from Patients table, keeps OpenSearch index in sync
+    events:
+      - stream:
+          type: dynamodb
+          arn: !GetAtt PatientsTable.StreamArn
+          batchSize: 10
+          startingPosition: LATEST
+          maximumRetryAttempts: 3
+
+resources:
+  Resources:
+    # DynamoDB table used for storing patient records and supporting query patterns.
+    # Single-table design:
+    #   Main record   -> PK=PATIENT#<id>            SK=METADATA
+    #   Condition map -> PK=CONDITION#<condition>    SK=PATIENT#<id>   (adjacency list, one item per condition)
+    # GSI1 (sparse, only set on the METADATA item) -> query patients by address
+    PatientsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.PATIENTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: AddressIndex
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+        StreamSpecification:
+          StreamViewType: NEW_AND_OLD_IMAGES
+
+    # Cognito user pool used for authenticating API users and issuing JWT tokens.
+    CognitoUserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: ${self:service}-${self:provider.stage}-user-pool
+        AutoVerifiedAttributes:
+          - email
+        UsernameAttributes:
+          - email
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 8
+            RequireUppercase: true
+            RequireLowercase: true
+            RequireNumbers: true
+
+    # Client app configuration for Cognito username/password auth flow.
+    CognitoUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: ${self:service}-${self:provider.stage}-client
+        UserPoolId: !Ref CognitoUserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+
+    # OpenSearch Serverless resources used by the search endpoint.
+    # These policies and the collection let the app index and query patient data.
+    PatientSearchEncryptionPolicy:
+      Type: AWS::OpenSearchServerless::SecurityPolicy
+      Properties:
+        Name: ${self:service}-${self:provider.stage}-enc
+        Type: encryption
+        Policy: !Sub |
+          {"Rules":[{"ResourceType":"collection","Resource":["collection/${self:service}-${self:provider.stage}-search"]}],"AWSOwnedKey":true}
+
+    PatientSearchNetworkPolicy:
+      Type: AWS::OpenSearchServerless::SecurityPolicy
+      Properties:
+        Name: ${self:service}-${self:provider.stage}-net
+        Type: network
+        Policy: !Sub |
+          [{"Rules":[{"ResourceType":"collection","Resource":["collection/${self:service}-${self:provider.stage}-search"]},{"ResourceType":"dashboard","Resource":["collection/${self:service}-${self:provider.stage}-search"]}],"AllowFromPublic":true}]
+
+    PatientSearchAccessPolicy:
+      Type: AWS::OpenSearchServerless::AccessPolicy
+      Properties:
+        Name: ${self:service}-${self:provider.stage}-access
+        Type: data
+        Policy: !Sub |
+          [{"Rules":[{"ResourceType":"index","Resource":["index/${self:service}-${self:provider.stage}-search/*"],"Permission":["aoss:*"]},{"ResourceType":"collection","Resource":["collection/${self:service}-${self:provider.stage}-search"],"Permission":["aoss:*"]}],"Principal":["${aws:accountId}"]}]
+
+    PatientSearchCollection:
+      Type: AWS::OpenSearchServerless::Collection
+      DependsOn:
+        - PatientSearchEncryptionPolicy
+        - PatientSearchNetworkPolicy
+      Properties:
+        Name: ${self:service}-${self:provider.stage}-search
+        Type: SEARCH
+        Description: Full-text index of patient conditions/allergies for the search endpoint
+
+  # Output values that are useful after deployment, such as table names and Cognito IDs.
+  Outputs:
+    PatientsTableName:
+      Value: !Ref PatientsTable
+    CognitoUserPoolId:
+      Value: !Ref CognitoUserPool
+    CognitoUserPoolClientId:
+      Value: !Ref CognitoUserPoolClient
+    OpenSearchCollectionEndpoint:
+      Value: !GetAtt PatientSearchCollection.CollectionEndpoint
